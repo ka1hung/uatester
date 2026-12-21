@@ -131,7 +131,7 @@ go test ./...
 
 ## 相依
 
-使用 [`github.com/ka1hung/opcua`](https://github.com/ka1hung/opcua)。開發 opcua 時若要直接用旁邊的 checkout，可暫時加上 `replace github.com/ka1hung/opcua => ../opcua`，提交前記得拿掉。
+使用 [`github.com/ka1hung/opcua`](https://github.com/ka1hung/opcua)。`update-opcua` workflow 會讓 uatester 自動跟上 opcua 的最新版：每天檢查一次，opcua 推新 tag 時也會馬上觸發；有新版就更新 `go.mod`、跑完測試與各平台編譯，全部通過才推到 main，失敗就不推、等人處理。開發 opcua 時若要直接用旁邊的 checkout，可暫時加上 `replace github.com/ka1hung/opcua => ../opcua`，提交前記得拿掉。
 
 ## 授權
 

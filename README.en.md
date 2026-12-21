@@ -131,7 +131,7 @@ The `core` tests start the simulated server and connect a real client: read/writ
 
 ## Dependencies
 
-Uses [`github.com/ka1hung/opcua`](https://github.com/ka1hung/opcua). To work against the opcua checkout next to this one, add `replace github.com/ka1hung/opcua => ../opcua` for a while, and remove it before committing.
+Uses [`github.com/ka1hung/opcua`](https://github.com/ka1hung/opcua). The `update-opcua` workflow keeps uatester on the latest opcua: it checks every day, and at once when opcua pushes a new tag; a new version updates `go.mod`, runs the tests and every platform build, and is pushed to main only if all pass. If anything fails nothing is pushed and the run waits for a fix. To work against the opcua checkout next to this one, add `replace github.com/ka1hung/opcua => ../opcua` for a while, and remove it before committing.
 
 ## License
 

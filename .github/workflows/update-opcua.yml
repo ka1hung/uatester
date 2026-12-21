@@ -1,0 +1,80 @@
+# Keeps uatester on the latest ka1hung/opcua release. It runs every day,
+# by hand, and at once when the opcua repository announces a new tag
+# (repository_dispatch "opcua-release", sent by opcua's notify-uatester
+# workflow). When a newer opcua exists it updates go.mod, runs the same
+# checks as ci.yml, and pushes the update to main; if a check fails it
+# pushes nothing and the run fails, so the update waits for a fix.
+name: update-opcua
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types: [opcua-release]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-opcua
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Update opcua
+        id: update
+        env:
+          # The tag the opcua workflow sent, if any; otherwise the latest.
+          WANT: ${{ github.event.client_payload.version || 'latest' }}
+          # Ask GitHub directly: the module proxy can take a while to see a
+          # tag that was just pushed.
+          GOPROXY: direct
+        run: |
+          case "$WANT" in latest|v[0-9]*) ;; *) echo "bad version $WANT"; exit 1 ;; esac
+          before=$(go list -m -f '{{.Version}}' github.com/ka1hung/opcua)
+          go get "github.com/ka1hung/opcua@$WANT"
+          go mod tidy
+          after=$(go list -m -f '{{.Version}}' github.com/ka1hung/opcua)
+          echo "before=$before" >> "$GITHUB_OUTPUT"
+          echo "after=$after" >> "$GITHUB_OUTPUT"
+          if git diff --quiet go.mod go.sum; then
+            echo "opcua $before is already the latest"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "opcua $before -> $after"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+          go vet ./core ./cmd/...
+          go test -count=1 -race ./core
+          for t in windows/amd64 linux/amd64 linux/arm64 linux/arm darwin/amd64 darwin/arm64; do
+            echo "== $t"
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} GOARM=7 go build -o /dev/null ./cmd/uatest
+          done
+          GOOS=windows go vet ./app
+      - name: Push
+        if: steps.update.outputs.changed == 'true'
+        env:
+          BEFORE: ${{ steps.update.outputs.before }}
+          AFTER: ${{ steps.update.outputs.after }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "deps: opcua $BEFORE -> $AFTER"
+          git push origin HEAD:main
